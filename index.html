@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gelişmiş PDF → Görsel Dönüştürücü</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #121212;
+  color: #fff;
+  text-align: center;
+  padding: 20px;
+}
+.container {
+  background: #1e1e1e;
+  padding: 20px;
+  border-radius: 12px;
+  max-width: 900px;
+  margin: auto;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+}
+.dropzone {
+  border: 2px dashed #555;
+  padding: 30px;
+  border-radius: 10px;
+  margin-bottom: 15px;
+}
+canvas { max-width: 100%; margin-top: 10px; }
+button, select {
+  padding: 10px;
+  margin: 5px;
+  border-radius: 6px;
+  border: none;
+}
+button { background: #4CAF50; color: white; cursor: pointer; }
+button:hover { background: #45a049; }
+</style>
+</head>
+<body>
+
+<div class="container">
+<h2>🚀 Gelişmiş PDF → Görsel Dönüştürücü</h2>
+
+<div class="dropzone" id="dropzone">
+  PDF dosyanı buraya sürükle veya seç
+  <br><input type="file" id="fileInput" accept="application/pdf">
+</div>
+
+<div>
+  Format:
+  <select id="format">
+    <option value="image/png">PNG</option>
+    <option value="image/jpeg">JPG</option>
+  </select>
+
+  Kalite:
+  <select id="quality">
+    <option value="1">HD</option>
+    <option value="0.7">Orta</option>
+    <option value="0.4">Düşük</option>
+  </select>
+</div>
+
+<button onclick="convertPDF()">Dönüştür</button>
+<button onclick="downloadZIP()">ZIP indir</button>
+
+<p id="info"></p>
+<div id="output"></div>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+let images = [];
+
+// Drag & Drop
+const dropzone = document.getElementById('dropzone');
+dropzone.addEventListener('dragover', e => {
+  e.preventDefault();
+  dropzone.style.borderColor = '#4CAF50';
+});
+
+dropzone.addEventListener('dragleave', () => {
+  dropzone.style.borderColor = '#555';
+});
+
+ dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  document.getElementById('fileInput').files = e.dataTransfer.files;
+});
+
+async function convertPDF() {
+  const file = document.getElementById('fileInput').files[0];
+  const output = document.getElementById('output');
+  const info = document.getElementById('info');
+  images = [];
+  output.innerHTML = '';
+
+  if (!file) return alert('PDF seç');
+
+  const reader = new FileReader();
+  reader.onload = async function() {
+    const pdf = await pdfjsLib.getDocument(new Uint8Array(this.result)).promise;
+    info.innerText = `${pdf.numPages} sayfa dönüştürülüyor...`;
+
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: 2 });
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      const format = document.getElementById('format').value;
+      const quality = parseFloat(document.getElementById('quality').value);
+
+      const dataUrl = canvas.toDataURL(format, quality);
+      images.push({ dataUrl, index: i, format });
+
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `sayfa_${i}.${format.includes('png') ? 'png' : 'jpg'}`;
+      link.innerText = `Sayfa ${i} indir`;
+
+      output.appendChild(canvas);
+      output.appendChild(document.createElement('br'));
+      output.appendChild(link);
+      output.appendChild(document.createElement('hr'));
+    }
+
+    info.innerText = `${pdf.numPages} sayfa dönüştürüldü ✅`;
+  };
+
+  reader.readAsArrayBuffer(file);
+}
+
+async function downloadZIP() {
+  if (!images.length) return alert('Önce dönüştür');
+
+  const zip = new JSZip();
+
+  images.forEach(img => {
+    const base64 = img.dataUrl.split(',')[1];
+    const ext = img.format.includes('png') ? 'png' : 'jpg';
+    zip.file(`sayfa_${img.index}.${ext}`, base64, { base64: true });
+  });
+
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'pdf_gorseller.zip';
+  link.click();
+}
+</script>
+
+</body>
+</html>
